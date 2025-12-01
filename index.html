@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>İndirimli Ürünler ve Animasyonlu Görseller</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'primary-blue': '#4F46E5', // Indigo-600
+                        'secondary-gray': '#F9FAFB', // Gray-50
+                        'accent-red': '#EF4444', // Red-500
+                        'base-white': '#FFFFFF',
+                        'accent-green': '#10B981', // Emerald-500
+                        'accent-yellow': '#F59E0B', // Amber-500
+                    },
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f1f5f9; } /* Slate-100 */
+        
+        /* Kartın kendisi tıklanabilir olacağı için, hover efekti ekleyelim */
+        .product-card { 
+            transition: transform 0.2s, box-shadow 0.3s; 
+            cursor: pointer; 
+        }
+        .product-card:hover { 
+            transform: translateY(-5px); /* Hafifçe yukarı kalkma */
+            box-shadow: 0 15px 25px -5px rgba(0, 0, 0, 0.1), 0 6px 10px -3px rgba(0, 0, 0, 0.05); 
+        }
+        
+        /* GÖRSEL HAREKETİ (Yeni) */
+        .product-image-container {
+            overflow: hidden; /* Büyüyen resmin dışarı taşmasını engeller */
+        }
+        .product-image {
+            transition: transform 0.4s ease-in-out; /* Yumuşak hareket */
+            will-change: transform; /* Performans iyileştirmesi */
+        }
+        .product-card:hover .product-image {
+            transform: scale(1.07); /* Resmi %7 oranında büyüt */
+        }
+
+        /* Estetik Sepet/Favoriler Scrollbarı */
+        .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scroll::-webkit-scrollbar-track { background: #E2E8F0; border-radius: 10px; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #94A3B8; border-radius: 10px; }
+        .custom-scroll::-webkit-scrollbar-thumb:hover { background: #64748B; }
+
+        /* Modal Background Blur */
+        .modal-bg { backdrop-filter: blur(5px); background-color: rgba(0, 0, 0, 0.4); }
+    </style>
+</head>
+<body class="min-h-screen">
+
+    <div id="app" class="container mx-auto p-4 sm:p-6 lg:p-8">
+        
+        <header class="mb-6 bg-base-white p-6 rounded-xl shadow-lg flex justify-between items-center sticky top-0 z-20">
+            <div>
+                <h1 class="text-3xl font-extrabold text-primary-blue">Elektronik Pazar</h1>
+                <p class="text-sm text-gray-500">Kullanıcı ID: <span id="auth-status" class="font-mono text-xs font-semibold text-gray-700">Yükleniyor...</span></p>
+            </div>
+            <button id="openCartBtn" class="bg-primary-blue text-white py-2 px-4 rounded-lg shadow-md hover:bg-indigo-700 transition font-semibold text-sm flex items-center">
+                 <svg class="w-5 h-5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
+                Sepetim (<span id="cartCount">0</span>)
+            </button>
+        </header>
+
+        <div id="loading-indicator" class="text-center p-10 text-xl font-semibold text-primary-blue hidden">
+            Veriler yükleniyor, lütfen bekleyiniz...
+        </div>
+
+        <div class="lg:grid lg:grid-cols-4 lg:gap-8">
+            
+            <div class="lg:col-span-3">
+                
+                <div class="bg-base-white p-4 rounded-xl shadow-md mb-6 flex flex-wrap gap-4 items-center">
+                    <select id="categoryFilter" class="w-40 px-4 py-2 border-2 border-gray-200 rounded-lg focus:ring-primary-blue focus:border-primary-blue transition">
+                        <option value="">Tüm Kategoriler</option>
+                        </select>
+                    <input id="search" placeholder="Ürün, marka veya kategori ara..." class="flex-1 min-w-[200px] px-4 py-2 border-2 border-gray-200 rounded-lg focus:ring-primary-blue focus:border-primary-blue transition" />
+                    <input id="minPrice" type="number" placeholder="Min Fiyat (₺)" min="0" class="w-28 px-4 py-2 border-2 border-gray-200 rounded-lg focus:ring-primary-blue focus:border-primary-blue transition" />
+                    <input id="maxPrice" type="number" placeholder="Max Fiyat (₺)" min="0" class="w-28 px-4 py-2 border-2 border-gray-200 rounded-lg focus:ring-primary-blue focus:border-primary-blue transition" />
+                    <button id="applyFiltersBtn" class="bg-primary-blue text-white font-bold py-2 px-4 rounded-lg hover:bg-indigo-700 transition shadow-md">Filtrele</button>
+                </div>
+
+                <div class="mb-8 p-6 bg-accent-red/10 border-l-4 border-accent-red rounded-xl shadow-lg">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-xl font-extrabold text-accent-red flex items-center">
+                            <svg class="w-6 h-6 mr-2" fill="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M13 14H8V12H13V14ZM15 17H8V15H15V17ZM17 9H8V7H17V9ZM20 2H4C2.9 2 2 2.9 2 4V20C2 21.1 2.9 22 4 22H20C21.1 22 22 21.1 22 20V4C22 2.9 21.1 2 20 2ZM20 20H4V4H20V20Z"/></svg>
+                            🔥 Fırsatlar Köşesi: Büyük İndirimler!
+                        </h2>
+                        <button id="refreshDiscountsBtn" class="bg-accent-red text-white py-1 px-3 rounded-lg shadow-md hover:bg-red-700 transition font-semibold text-sm flex items-center">
+                            <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.31 9M20 20v-5h-.581m-15.357-2a8.001 8.001 0 0115.357-3"></path></svg>
+                            Yenile
+                        </button>
+                    </div>
+                    <div id="discount-list" class="flex overflow-x-auto space-x-4 pb-2 custom-scroll">
+                        </div>
+                </div>
+                <h2 class="text-2xl font-bold text-gray-800 mb-6 border-b pb-2">Ürün Kataloğu (<span id="product-count">0</span> Ürün)</h2>
+                <div id="product-list" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
+                    </div>
+            </div>
+
+            <div class="mt-10 lg:mt-0 lg:col-span-1">
+                <div class="bg-base-white p-6 rounded-xl shadow-2xl border border-accent-red/20 sticky top-24 z-10">
+                    <h2 class="text-2xl font-bold text-accent-red mb-4 flex items-center">
+                        <svg class="w-6 h-6 mr-2 fill-accent-red" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                        Favorilerim
+                    </h2>
+                    <div id="favorites-list" class="space-y-3 custom-scroll max-h-[70vh] overflow-y-auto pr-1">
+                        <p id="no-favorites" class="text-gray-500 italic text-sm p-4 text-center border rounded-lg">Henüz favori ürününüz yok.</p>
+                        </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="modal-bg fixed inset-0 hidden justify-center items-center z-50 transition-opacity duration-300" id="productDetailModal">
+        <div class="modal bg-base-white p-6 rounded-2xl shadow-2xl w-full max-w-2xl transform scale-95 opacity-0 transition-all duration-300" role="dialog">
+            <div class="flex items-start justify-between border-b pb-3 mb-4">
+                <h2 id="detail-modal-name" class="text-2xl font-extrabold text-primary-blue">Ürün Detayı</h2>
+                <span class="close-x text-3xl text-gray-400 hover:text-gray-700 cursor-pointer transition" id="closeDetailModal">&times;</span>
+            </div>
+
+            <div class="flex flex-col md:flex-row gap-6">
+                <div class="md:w-1/2 product-image-container rounded-xl shadow-lg">
+                    <img id="detail-modal-img" src="" alt="Ürün Görseli" class="product-image w-full h-auto rounded-xl object-cover mb-4" onerror="this.onerror=null;this.src='https://placehold.co/400x300/94A3B8/ffffff?text=Görsel+Bulunamadı';">
+                    <p class="text-xs text-gray-500 text-center" id="detail-modal-category"></p>
+                </div>
+                
+                <div class="md:w-1/2 flex flex-col">
+                    <p id="detail-modal-description" class="text-gray-600 mb-4 flex-grow"></p>
+                    
+                    <div class="mt-auto border-t pt-4">
+                        <p class="text-sm font-semibold text-gray-700">Fiyat:</p>
+                        <p id="detail-modal-price" class="text-3xl font-extrabold text-accent-red mb-6">0 ₺</p>
+                        
+                        <button id="buyNowBtnDetail" class="w-full bg-accent-yellow text-gray-900 font-bold py-3 rounded-xl hover:bg-amber-600 transition shadow-lg shadow-yellow-200 flex items-center justify-center mb-3">
+                            <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path></svg>
+                            HEMEN SATIN AL
+                        </button>
+                        
+                        <button id="toggleCartBtnDetail" class="w-full bg-primary-blue text-white font-semibold py-3 rounded-xl hover:bg-indigo-700 transition shadow-md flex items-center justify-center">
+                            Sepete Ekle/Kaldır
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-bg fixed inset-0 hidden justify-center items-center z-50 transition-opacity duration-300" id="cartModal">
+        <div class="modal bg-base-white p-6 rounded-2xl shadow-2xl w-full max-w-4xl transform scale-95 opacity-0 transition-all duration-300" role="dialog">
+            <div class="flex items-start justify-between border-b pb-3 mb-4">
+                <h2 class="text-3xl font-extrabold text-primary-blue">Sepetiniz ve Ödeme</h2>
+                <span class="close-x text-3xl text-gray-400 hover:text-gray-700 cursor-pointer transition" id="closeCart">&times;</span>
+            </div>
+
+            <div class="md:grid md:grid-cols-3 gap-6">
+                
+                <div class="md:col-span-2">
+                    <h3 class="text-xl font-bold text-gray-700 mb-3">Sepet Detayı (<span id="cartCountInModal">0</span> Ürün)</h3>
+                    <div id="cart-items" class="space-y-3 custom-scroll max-h-96 overflow-y-auto pr-2">
+                        <div id="no-cart-items" class="text-center py-10 text-gray-500 italic hidden">Sepetinizde ürün bulunmamaktadır.</div>
+                        </div>
+                    <button id="clearCartBtn" class="mt-4 text-sm text-gray-500 hover:text-accent-red transition">Sepeti Temizle</button>
+                </div>
+                
+                <div class="md:col-span-1 mt-6 md:mt-0 bg-secondary-gray p-4 rounded-xl shadow-inner border border-gray-200">
+                    <h3 class="text-xl font-bold text-gray-800 mb-3 border-b pb-2">Sipariş Özeti</h3>
+                    
+                    <div class="space-y-2 text-sm">
+                        <div class="flex justify-between text-gray-600"><span>Ara Toplam</span><span id="subTotal">0 ₺</span></div>
+                        <div class="flex justify-between text-red-600 font-semibold"><span>Kupon İndirimi (<span id="discountCode">INDIRIM20</span>)</span><span id="discount">0 ₺</span></div>
+                        <div class="flex justify-between text-gray-600 border-t pt-2"><span>Kargo Ücreti</span><span>Ücretsiz</span></div>
+                    </div>
+                    
+                    <div class="flex justify-between text-2xl font-extrabold text-primary-blue border-t border-dashed pt-3 mt-3">
+                        <span>Genel Toplam</span>
+                        <span id="grandTotal">0 ₺</span>
+                    </div>
+
+                    <form id="paymentForm" class="mt-6 space-y-4">
+                        <h4 class="font-semibold text-gray-700">Ödeme Bilgileri</h4>
+                        
+                        <div>
+                            <input id="cardNumber" placeholder="Kart Numarası (XXXX XXXX XXXX XXXX)" maxlength="19" required 
+                                class="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:ring-accent-green focus:border-accent-green"/>
+                        </div>
+                        
+                        <div class="flex gap-3">
+                            <input id="expiry" placeholder="AA/YY" maxlength="5" required 
+                                class="w-1/2 px-3 py-2 border-2 border-gray-300 rounded-lg focus:ring-accent-green focus:border-accent-green"/>
+                            <input id="cvv" placeholder="CVV" maxlength="4" required type="password" 
+                                class="w-1/2 px-3 py-2 border-2 border-gray-300 rounded-lg focus:ring-accent-green focus:border-accent-green"/>
+                        </div>
+
+                        <input id="cardName" placeholder="Kart Üzerindeki İsim Soyisim" required 
+                               class="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:ring-accent-green focus:border-accent-green"/>
+                        
+                        <div id="payMsg" class="font-semibold p-3 rounded-lg hidden text-sm text-center"></div>
+
+                        <button type="submit" id="payNowBtn" disabled class="w-full bg-accent-green text-white font-bold py-3 rounded-xl hover:bg-emerald-600 transition shadow-lg shadow-green-200 disabled:bg-gray-400 disabled:shadow-none">
+                            Siparişi Tamamla
+                        </button>
+                    </form>
+
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script type="module">
+        // Firebase Modüllerini İçe Aktar
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        // Firestore log seviyesini ayarlayın
+        setLogLevel('Debug');
+        
+        // Global Değişkenler
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        let firebaseConfig = {};
+        try {
+            firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+        } catch (e) {
+            console.error("Firebase config yüklenirken hata oluştu:", e);
+        }
+
+        // Firebase Servisleri
+        let app, db, auth;
+        let userId = null;
+        let isAuthReady = false;
+        let userFavorites = new Set(); // Kullanıcının favori ürün ID'lerini tutar
+        let cart = []; // Sepet içeriği. { productId: string, quantity: number }
+        const DISCOUNT_RATE = 0.20; // %20 indirim
+        
+        // DOM Elementleri
+        const productListEl = document.getElementById('product-list');
+        const favoritesListEl = document.getElementById('favorites-list');
+        const noFavoritesEl = document.getElementById('no-favorites');
+        const authStatusEl = document.getElementById('auth-status');
+        const loadingIndicatorEl = document.getElementById('loading-indicator');
+        const cartModal = document.getElementById('cartModal');
+        const productDetailModal = document.getElementById('productDetailModal'); 
+        const cartItemsEl = document.getElementById('cart-items');
+        const cartCountHeaderEl = document.getElementById('cartCount');
+        const cartCountModalEl = document.getElementById('cartCountInModal');
+        const subTotalEl = document.getElementById('subTotal');
+        const discountEl = document.getElementById('discount');
+        const grandTotalEl = document.getElementById('grandTotal');
+        const payMsgEl = document.getElementById('payMsg');
+        const productCountEl = document.getElementById('product-count');
+        const applyFiltersBtn = document.getElementById('applyFiltersBtn');
+        const paymentForm = document.getElementById('paymentForm');
+        const noCartItemsEl = document.getElementById('no-cart-items');
+        const payNowBtnEl = document.getElementById('payNowBtn');
+        const buyNowBtnDetail = document.getElementById('buyNowBtnDetail');
+        const toggleCartBtnDetail = document.getElementById('toggleCartBtnDetail');
+        const discountListEl = document.getElementById('discount-list'); 
+
+        // Filtreleme Elementleri
+        const searchInput = document.getElementById('search');
+        const minPriceInput = document.getElementById('minPrice');
+        const maxPriceInput = document.getElementById('maxPrice');
+        const categoryFilterSelect = document.getElementById('categoryFilter'); 
+        const refreshDiscountsBtn = document.getElementById('refreshDiscountsBtn'); 
+        
+        // Modal Kapatma İşlemleri
+        document.getElementById('closeCart').onclick = () => hideModal(cartModal);
+        document.getElementById('openCartBtn').onclick = () => showModal(cartModal);
+        document.getElementById('clearCartBtn').onclick = () => clearCart();
+        document.getElementById('closeDetailModal').onclick = () => hideModal(productDetailModal); 
+        
+        // Filtreleri Uygula
+        applyFiltersBtn.addEventListener('click', renderProducts);
+        searchInput.addEventListener('input', renderProducts);
+        minPriceInput.addEventListener('input', renderProducts);
+        maxPriceInput.addEventListener('input', renderProducts);
+        categoryFilterSelect.addEventListener('change', renderProducts); 
+        refreshDiscountsBtn.addEventListener('click', renderDiscountedProducts); 
+
+        // UTILS
+        function numberFormat(n){ return n.toLocaleString('tr-TR', { style: 'currency', currency: 'TRY' }); }
+        function findProductById(id) { return PRODUCTS.find(p => p.id === id); }
+        function showModal(el) {
+            renderCart(); // Modalı açmadan önce sepeti güncelle
+            el.classList.remove('hidden');
+            el.classList.add('flex'); // Display flex
+            setTimeout(() => {
+                el.querySelector('.modal').classList.remove('scale-95', 'opacity-0');
+                el.querySelector('.modal').classList.add('scale-100', 'opacity-100');
+            }, 10);
+        }
+        function hideModal(el) {
+            el.querySelector('.modal').classList.remove('scale-100', 'opacity-100');
+            el.querySelector('.modal').classList.add('scale-95', 'opacity-0');
+            setTimeout(() => {
+                el.classList.add('hidden');
+                el.classList.remove('flex');
+            }, 300);
+            
+            if (el === productDetailModal) {
+                 renderProducts(); // Sepet butonu durumunu güncellemek için katalogu yeniden çiz
+            }
+        }
+        function showFlash(msg, isSuccess = false){
+            payMsgEl.classList.remove('hidden');
+            payMsgEl.textContent = msg;
+            payMsgEl.className = `font-semibold p-3 rounded-lg text-sm text-center ${isSuccess ? 'text-green-700 bg-green-100' : 'text-red-700 bg-red-100'}`;
+            setTimeout(() => payMsgEl.classList.add('hidden'), 5000);
+        }
+        
+        // MODAL DIŞI TIKLAMA KAPATMA
+        [cartModal, productDetailModal].forEach(modal => {
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) {
+                    hideModal(modal);
+                }
+            });
+        });
+
+        // Ürün Verileri (40 Ürün) - Görsel URL'leri güncellenmiş
+        const PRODUCTS = [
+            // Telefonlar (Telefon)
+            { id: '1', name: 'Apple iPhone 16 Pro Max', category: 'Telefon', price: 65000, imgUrl: 'https://placehold.co/400x300/1E3A8A/ffffff?text=iPhone+16+Pro', description: 'En yeni A serisi çip ile üstün performans.' },
+            { id: '2', name: 'Samsung Galaxy S25 Ultra', category: 'Telefon', price: 60000, imgUrl: 'https://placehold.co/400x300/10B981/ffffff?text=S25+Ultra', description: 'Gelişmiş kamera ve S-Pen desteği.' },
+            { id: '3', name: 'Google Pixel 9 Pro', category: 'Telefon', price: 55000, imgUrl: 'https://placehold.co/400x300/DB2777/ffffff?text=Pixel+9+Pro', description: 'Saf Android deneyimi ve yapay zeka özellikleri.' },
+            { id: '36', name: 'OnePlus 13 Akıllı Telefon', category: 'Telefon', price: 42000, imgUrl: 'https://placehold.co/400x300/F97316/ffffff?text=OnePlus+13', description: 'Hızlı şarj ve akıcı arayüz.' },
+            
+            // Kulaklıklar (Kulaklık)
+            { id: '4', name: 'Sony WH-1000XM6 Kulaklık', category: 'Kulaklık', price: 9500, imgUrl: 'https://placehold.co/400x300/6D28D9/ffffff?text=ANC+Kulaklık', description: 'Sektör lideri gürültü engelleme teknolojisi.' },
+            { id: '5', name: 'Bose QuietComfort Ultra', category: 'Kulaklık', price: 8900, imgUrl: 'https://placehold.co/400x300/0891B2/ffffff?text=Bose+QC', description: 'Muhteşem ses netliği ve konfor.' },
+            { id: '6', name: 'HyperX Cloud Alpha Wireless', category: 'Kulaklık', price: 4200, imgUrl: 'https://placehold.co/400x300/94A3B8/ffffff?text=Oyuncu+Kulaklığı', description: 'Uzun pil ömrüne sahip oyuncu kulaklığı.' },
+            { id: '35', name: 'Samsung Galaxy Buds 4 Pro', category: 'Kulaklık', price: 4000, imgUrl: 'https://placehold.co/400x300/F472B6/ffffff?text=Buds+4+Pro', description: 'Kompakt tasarım, aktif gürültü engelleme.' },
+
+            // Monitörler (Monitör)
+            { id: '7', name: 'LG OLED 32 inç 4K Monitör', category: 'Monitör', price: 28000, imgUrl: 'https://placehold.co/400x300/000000/ffffff?text=32+OLED+4K', description: 'Gerçek siyahlar ve inanılmaz kontrast.' },
+            { id: '8', name: 'Samsung Odyssey G9 Kavisli', category: 'Monitör', price: 35000, imgUrl: 'https://placehold.co/400x300/F59E0B/ffffff?text=Odyssey+G9', description: '49 inç ultra geniş kavisli oyuncu monitörü.' },
+            { id: '9', name: 'Dell UltraSharp 27 inç QHD', category: 'Monitör', price: 11000, imgUrl: 'https://placehold.co/400x300/374151/ffffff?text=Dell+UltraSharp', description: 'Profesyonel renk hassasiyeti için QHD.' },
+            { id: '34', name: 'HP Pavilion 32 inç QHD Monitör', category: 'Monitör', price: 15000, imgUrl: 'https://placehold.co/400x300/06B6D4/ffffff?text=32+QHD', description: 'Geniş ekran çalışma alanı için.' },
+
+            // Akıllı Saatler (Akıllı Saat)
+            { id: '10', name: 'Apple Watch Series 10', category: 'Akıllı Saat', price: 18000, imgUrl: 'https://placehold.co/400x300/FB923C/ffffff?text=Apple+Watch+10', description: 'Gelişmiş sağlık takibi ve fitness özellikleri.' },
+            { id: '11', name: 'Samsung Galaxy Watch 7', category: 'Akıllı Saat', price: 12000, imgUrl: 'https://placehold.co/400x300/34D399/ffffff?text=Galaxy+Watch+7', description: 'Klasik tasarım ve Wear OS gücü.' },
+            { id: '12', name: 'Xiaomi Band 9', category: 'Akıllı Saat', price: 1500, imgUrl: 'https://placehold.co/400x300/60A5FA/ffffff?text=Xiaomi+Band', description: 'Uygun fiyatlı ve dayanıklı fitness takipçisi.' },
+            { id: '37', name: 'Huawei Watch GT 5', category: 'Akıllı Saat', price: 7500, imgUrl: 'https://placehold.co/400x300/7C3AED/ffffff?text=Huawei+Watch', description: 'Uzun pil ömrü ve şık tasarım.' },
+
+            // Aksesuarlar (Aksesuar)
+            { id: '13', name: 'Logitech MX Master 4 Mouse', category: 'Aksesuar', price: 2800, imgUrl: 'https://placehold.co/400x300/8B5CF6/ffffff?text=MX+Master+4', description: 'Ergonomik ve çoklu cihaz uyumlu mouse.' },
+            { id: '14', name: 'Razer BlackWidow V4 Pro Klavye', category: 'Aksesuar', price: 5500, imgUrl: 'https://placehold.co/400x300/EF4444/ffffff?text=Razer+Klavye', description: 'Mekanik ve özelleştirilebilir oyuncu klavyesi.' },
+            { id: '24', name: 'Anker PowerCore 20000mAh Powerbank', category: 'Aksesuar', price: 1800, imgUrl: 'https://placehold.co/400x300/4B5563/ffffff?text=Powerbank', description: 'Yüksek kapasiteli, hızlı şarj destekli Powerbank.' },
+            { id: '25', name: 'Logitech StreamCam', category: 'Aksesuar', price: 2000, imgUrl: 'https://placehold.co/400x300/8B5CF6/ffffff?text=Webcam', description: 'Full HD 60fps yayın kamerası.' },
+            { id: '26', name: 'Rode NT-USB+ Mikrofon', category: 'Aksesuar', price: 4000, imgUrl: 'https://placehold.co/400x300/FBBF24/ffffff?text=USB+Mikrofon', description: 'Yayın ve podcast için stüdyo kalitesinde mikrofon.' },
+            { id: '33', name: 'Roku Express 4K Yayın Çubuğu', category: 'Aksesuar', price: 1200, imgUrl: 'https://placehold.co/400x300/1E40AF/ffffff?text=Roku+4K', description: 'Televizyonunuzu 4K akıllı TV’ye dönüştürün.' },
+
+            // Fotoğraf/Video (Kamera, Drone)
+            { id: '15', name: 'GoPro HERO 13 Black', category: 'Kamera', price: 15000, imgUrl: 'https://placehold.co/400x300/3B82F6/ffffff?text=GoPro+13', description: '5K video çekimi ve HyperSmooth stabilizasyon.' },
+            { id: '16', name: 'DJI Mini 5 Pro Drone', category: 'Drone', price: 22000, imgUrl: 'https://placehold.co/400x300/10B981/ffffff?text=DJI+Mini+5', description: 'Katlanabilir, hafif ve 4K/60fps çekim.' },
+            { id: '38', 'name': 'Canon EOS R6 Mark II Fotoğraf Makinesi', category: 'Kamera', price: 48000, imgUrl: 'https://placehold.co/400x300/B45309/ffffff?text=Canon+R6+Mk2', description: 'Profesyonel hibrit aynasız kamera.' },
+            
+            // Tablet/E-Okuyucu (Tablet, E-Okuyucu)
+            { id: '17', name: 'Apple iPad Pro M4 (13 inç)', category: 'Tablet', price: 40000, imgUrl: 'https://placehold.co/400x300/4F46E5/ffffff?text=iPad+Pro+M4', description: 'M4 çip ile masaüstü seviyesinde performans.' },
+            { id: '18', name: 'Samsung Galaxy Tab S10', category: 'Tablet', price: 30000, imgUrl: 'https://placehold.co/400x300/FBBF24/ffffff?text=Galaxy+Tab+S10', description: 'Geniş ekran, ince tasarım ve DeX modu.' },
+            { id: '19', name: 'Amazon Kindle Oasis', category: 'E-Okuyucu', price: 5000, imgUrl: 'https://placehold.co/400x300/A78BFA/ffffff?text=Kindle+Oasis', description: 'Ayarlanabilir sıcak ışık ve su geçirmez.' },
+
+            // Ses Sistemleri (Ses Sistemi)
+            { id: '20', name: 'Marshall Stanmore III Hoparlör', category: 'Ses Sistemi', price: 8000, imgUrl: 'https://placehold.co/400x300/374151/ffffff?text=Marshall+Hoparlör', description: 'Klasik tasarımda güçlü ve dinamik ses.' },
+            { id: '21', name: 'JBL Charge 6 Taşınabilir Hoparlör', category: 'Ses Sistemi', price: 3500, imgUrl: 'https://placehold.co/400x300/EF4444/ffffff?text=JBL+Charge+6', description: 'Su geçirmez ve Powerbank özellikli.' },
+
+            // Depolama (Depolama)
+            { id: '22', name: 'Western Digital 4TB Harici Disk', category: 'Depolama', price: 3000, imgUrl: 'https://placehold.co/400x300/1F2937/ffffff?text=4TB+HDD', description: 'Büyük boyutlu dosyalar için güvenilir harici disk.' },
+            { id: '23', name: 'Samsung T9 2TB Harici SSD', category: 'Depolama', price: 6500, imgUrl: 'https://placehold.co/400x300/10B981/ffffff?text=2TB+SSD', description: 'Ultra hızlı dosya transferi için taşınabilir SSD.' },
+            { id: '39', name: 'SanDisk 1TB Extreme MicroSD Kart', category: 'Depolama', price: 2500, imgUrl: 'https://placehold.co/400x300/1D4ED8/ffffff?text=1TB+MicroSD', description: 'Yüksek hızlı mobil depolama.' },
+
+            // Bilgisayarlar (Laptop)
+            { id: '27', name: 'HP Spectre x360 Dizüstü Bilgisayar', category: 'Laptop', price: 45000, imgUrl: 'https://placehold.co/400x300/5B21B6/ffffff?text=HP+Spectre+x360', description: '2-in-1 dönüşebilen zarif dizüstü bilgisayar.' },
+            { id: '28', name: 'MacBook Air M3 (15 inç)', category: 'Laptop', price: 50000, imgUrl: 'https://placehold.co/400x300/0F766E/ffffff?text=MacBook+Air+M3', description: 'İnce, hafif ve M3 çip ile güçlü.' },
+
+            // Televizyon/Ağ (TV, Ağ Ürünü)
+            { id: '29', name: 'TCL 55 inç QLED Smart TV', category: 'TV', price: 15000, imgUrl: 'https://placehold.co/400x300/C026D3/ffffff?text=55+QLED+TV', description: 'QLED teknolojisiyle canlı renkler ve akıllı özellikler.' },
+            { id: '40', name: 'TP-Link Deco X50 Mesh Wi-Fi Sistemi', category: 'Ağ Ürünü', price: 6000, imgUrl: 'https://placehold.co/400x300/059669/ffffff?text=Mesh+Wifi', description: 'Geniş alanlar için kesintisiz Wi-Fi kapsama alanı.' },
+
+            // Oyun Konsolları (Oyun Konsolu)
+            { id: '30', name: 'Sony PlayStation 6 Konsolu', category: 'Oyun Konsolu', price: 30000, imgUrl: 'https://placehold.co/400x300/6B7280/ffffff?text=PlayStation+6', description: 'Yeni nesil 8K oyun deneyimi.' },
+            { id: '31', name: 'Microsoft Xbox Series X Pro', category: 'Oyun Konsolu', price: 28000, imgUrl: 'https://placehold.co/400x300/4B5563/ffffff?text=Xbox+Series+X+Pro', description: 'En hızlı ve güçlü Xbox konsolu.' },
+            { id: '32', name: 'Nintendo Switch 2', category: 'Oyun Konsolu', price: 10000, imgUrl: 'https://placehold.co/400x300/EAB308/ffffff?text=Nintendo+Switch+2', description: 'Taşınabilir ve ev konsolu bir arada.' },
+        ];
+
+
+        // Favori durumunu Firebase'e kaydeder veya siler
+        async function toggleFavorite(productId) {
+            
+            console.log(`[FAVORİ İŞLEMİ] Başlatıldı: Ürün ID: ${productId}`);
+
+            // EK KONTROL: Eğer ürün ID'si yoksa durdur
+            if (!productId) {
+                console.error("[FAVORİ İŞLEMİ] Hata: Geçersiz ürün ID'si.");
+                showFlash("Hata: Geçersiz ürün seçimi.", false);
+                return;
+            }
+
+            if (!isAuthReady || !userId) {
+                const msg = "Hata: Kimlik doğrulama tamamlanmadı. Lütfen kullanıcı ID'sinin görünmesini bekleyin.";
+                console.error(`[FAVORİ İŞLEMİ] ${msg} userId: ${userId}, isAuthReady: ${isAuthReady}`);
+                showFlash(msg, false);
+                return;
+            }
+
+            const isFavorited = userFavorites.has(productId);
+            // Favoriler collection yolu: /artifacts/{appId}/users/{userId}/favorites/{productId}
+            const docRef = doc(db, 'artifacts', appId, 'users', userId, 'favorites', productId);
+
+            try {
+                if (isFavorited) {
+                    await deleteDoc(docRef);
+                    console.log(`[FAVORİ İŞLEMİ] Başarılı: Kaldırıldı. Ürün: ${productId}, Kullanıcı: ${userId}`);
+                    showFlash(`"${findProductById(productId)?.name || 'Ürün'}" favorilerden kaldırıldı.`, true);
+                } else {
+                    // Sadece ürün ID'si ve zaman damgası kaydet
+                    await setDoc(docRef, { 
+                        productId: productId,
+                        timestamp: new Date().toISOString()
+                    });
+                    console.log(`[FAVORİ İŞLEMİ] Başarılı: Eklendi. Ürün: ${productId}, Kullanıcı: ${userId}`);
+                    showFlash(`"${findProductById(productId)?.name || 'Ürün'}" favorilere eklendi.`, true);
+                }
+                // onSnapshot otomatik çalışacaktır ve UI'ı güncelleyecektir.
+            } catch (e) {
+                console.error(`[FAVORİ İŞLEMİ] KRİTİK HATA: Firestore işlemi başarısız oldu.`, e);
+                showFlash("Hata: Favori işlemi kaydedilemedi. Konsolu kontrol edin.", false);
+            }
+        }
+
+        // İNDİRİMLİ ÜRÜN KARTINI ÇİZER
+        function createDiscountCard(product) {
+            const originalPrice = product.price;
+            // %15 ile %35 arasında rastgele indirim
+            const discountPercentage = Math.floor(Math.random() * (35 - 15 + 1)) + 15; 
+            const discountedPrice = originalPrice * (1 - discountPercentage / 100);
+
+            const card = document.createElement('div');
+            card.className = 'product-card flex-shrink-0 w-64 bg-base-white rounded-xl shadow-lg overflow-hidden border border-accent-red/50';
+            card.onclick = () => openProductDetailModal(product.id);
+
+            card.innerHTML = `
+                <div class="relative h-32 product-image-container">
+                    <img src="${product.imgUrl}" alt="${product.name}" 
+                         onerror="this.onerror=null;this.src='https://placehold.co/400x300/94A3B8/ffffff?text=Fırsat';" 
+                         class="product-image w-full h-full object-cover">
+                    <span class="absolute top-2 left-2 bg-accent-red text-white text-xs font-bold px-3 py-1 rounded-full shadow-md">- ${discountPercentage}%</span>
+                </div>
+                <div class="p-4">
+                    <h3 class="text-md font-extrabold text-gray-900 truncate mb-1">${product.name}</h3>
+                    <p class="text-xs text-gray-500 mb-2">${product.category}</p>
+                    <div class="flex items-end justify-between">
+                        <div>
+                            <p class="text-xs text-gray-400 line-through">${numberFormat(originalPrice)}</p>
+                            <p class="text-xl font-extrabold text-accent-red">${numberFormat(discountedPrice)}</p>
+                        </div>
+                        <button class="bg-primary-blue text-white text-sm font-semibold py-1 px-3 rounded-lg hover:bg-indigo-700 transition" 
+                                onclick="event.stopPropagation(); toggleCart('${product.id}');">
+                            Sepete Ekle
+                        </button>
+                    </div>
+                </div>
+            `;
+            return card;
+        }
+
+        // İndirimli ürün listesini çizer
+        function renderDiscountedProducts() {
+            discountListEl.innerHTML = '';
+            
+            // Fırsat Köşesi için 5 rastgele ürün seçelim (Laptop, Telefon, Konsol, Kamera gibi pahalı ürünlerden)
+            const premiumProducts = PRODUCTS.filter(p => p.price >= 20000);
+            
+            // Eğer yeterli premium ürün yoksa, diğerlerinden de seçelim
+            const sourceArray = premiumProducts.length >= 5 ? premiumProducts : PRODUCTS;
+            
+            // Karıştır ve ilk 5'i al
+            const shuffled = sourceArray.sort(() => 0.5 - Math.random());
+            const selectedDiscounts = shuffled.slice(0, 5);
+            
+            if (selectedDiscounts.length === 0) {
+                discountListEl.innerHTML = '<p class="text-gray-600">Şu an indirimli ürün bulunmamaktadır.</p>';
+                return;
+            }
+
+            selectedDiscounts.forEach(product => {
+                discountListEl.appendChild(createDiscountCard(product));
+            });
+            
+            // Yenileme butonuna basıldığında flash mesaj göster
+            const isInitialLoad = !refreshDiscountsBtn.hasAttribute('data-loaded');
+            if (refreshDiscountsBtn.hasAttribute('data-loaded')) {
+                showFlash("İndirimli ürünler yenilendi.", true);
+            }
+            refreshDiscountsBtn.setAttribute('data-loaded', 'true');
+        }
+
+
+        /**
+         * Ürün Detay Modalını açar ve içeriğini doldurur.
+         * @param {string} productId - Detayı gösterilecek ürünün ID'si.
+         */
+        function openProductDetailModal(productId) {
+            const product = findProductById(productId);
+            if (!product) {
+                showFlash("Hata: Ürün bilgisi bulunamadı.", false);
+                return;
+            }
+
+            // Modal içeriğini doldur
+            document.getElementById('detail-modal-name').textContent = product.name;
+            document.getElementById('detail-modal-img').src = product.imgUrl;
+            document.getElementById('detail-modal-img').alt = product.name;
+            document.getElementById('detail-modal-category').textContent = `Kategori: ${product.category}`;
+            document.getElementById('detail-modal-description').textContent = product.description;
+            document.getElementById('detail-modal-price').textContent = numberFormat(product.price);
+
+            // Hemen Satın Al Butonu için event listener'ı temizle ve yeniden ata
+            const oldBuyNowBtn = buyNowBtnDetail;
+            const newBuyNowBtn = oldBuyNowBtn.cloneNode(true);
+            oldBuyNowBtn.parentNode.replaceChild(newBuyNowBtn, oldBuyNowBtn);
+            
+            newBuyNowBtn.addEventListener('click', () => buyNow(productId));
+
+            // Sepete Ekle/Kaldır butonunun durumunu güncelle ve event listener'ı ata
+            updateDetailCartButton(productId);
+
+            // Modalı göster
+            showModal(productDetailModal);
+        }
+        
+        /**
+         * Hemen Satın Al işlemi. Sepeti temizler, ürünü ekler ve ödeme modalını açar.
+         * @param {string} productId - Satın alınacak ürünün ID'si.
+         */
+        function buyNow(productId) {
+            const product = findProductById(productId);
+            if (!product) return;
+            
+            // 1. Sepeti tamamen temizle
+            cart = [];
+            
+            // 2. Sadece bu ürünü sepete ekle
+            cart.push({ productId: productId, quantity: 1 });
+            
+            // 3. Detay modalını kapat
+            hideModal(productDetailModal);
+            
+            // 4. Sepet (Ödeme) modalını aç
+            showModal(cartModal);
+            
+            showFlash(`"${product.name}" sepete eklendi. Ödeme ekranına yönlendiriliyorsunuz.`, true);
+        }
+
+        /**
+         * Ürün Detay Modalındaki Sepete Ekle/Kaldır butonunu günceller ve dinleyici atar.
+         * @param {string} productId - Ürün ID'si.
+         */
+        function updateDetailCartButton(productId) {
+             const isItemInCart = cart.some(item => item.productId === productId);
+             
+             toggleCartBtnDetail.textContent = isItemInCart ? 'Sepetten Kaldır' : 'Sepete Ekle';
+             toggleCartBtnDetail.className = `w-full font-semibold py-3 rounded-xl transition shadow-md flex items-center justify-center ${
+                 isItemInCart ? 'bg-gray-500 hover:bg-gray-600 text-white' : 'bg-primary-blue hover:bg-indigo-700 text-white'
+             }`;
+             
+             const oldToggleCartBtn = toggleCartBtnDetail;
+             const newToggleCartBtn = oldToggleCartBtn.cloneNode(true);
+             oldToggleCartBtn.parentNode.replaceChild(newToggleCartBtn, oldToggleCartBtn);
+
+             newToggleCartBtn.addEventListener('click', () => {
+                 toggleCart(productId);
+                 updateDetailCartButton(productId); // Tıkladıktan sonra butonu tekrar güncelle
+             });
+        }
+        
+        // Ürün verisinden benzersiz kategorileri alır
+        function getUniqueCategories() {
+            const categories = PRODUCTS.map(p => p.category);
+            return [...new Set(categories)].sort();
+        }
+        
+        // Kategori filtresini doldurur
+        function initCategoryFilter() {
+            const categories = getUniqueCategories();
+            categories.forEach(category => {
+                const option = document.createElement('option');
+                option.value = category;
+                option.textContent = category;
+                categoryFilterSelect.appendChild(option);
+            });
+        }
+
+
+        // FİLTRELEME VE ÜRÜN ÇİZİMİ
+        function renderProducts() {
+            const query = searchInput.value.trim().toLowerCase();
+            const minPrice = parseFloat(minPriceInput.value) || 0;
+            const maxPrice = parseFloat(maxPriceInput.value) || Infinity;
+            const selectedCategory = categoryFilterSelect.value; 
+
+            const filteredList = PRODUCTS.filter(p => {
+                // Kategori filtresi
+                const matchesCategory = selectedCategory === "" || p.category === selectedCategory; 
+
+                const matchesSearch = p.name.toLowerCase().includes(query) || 
+                                      p.description.toLowerCase().includes(query) || 
+                                      p.category.toLowerCase().includes(query);
+                const matchesPrice = p.price >= minPrice && p.price <= maxPrice;
+                
+                // Tüm filtreleri uygula
+                return matchesCategory && matchesSearch && matchesPrice;
+            });
+            
+            productCountEl.textContent = filteredList.length;
+            productListEl.innerHTML = ''; 
+            
+            if (filteredList.length === 0) {
+                productListEl.innerHTML = '<div class="col-span-full text-center py-10 text-gray-500 text-lg">Aradığınız kriterlere uygun ürün bulunamadı.</div>';
+                return;
+            }
+
+            filteredList.forEach(product => {
+                const isFavorited = userFavorites.has(product.id);
+                const favoriteIcon = isFavorited 
+                    ? `<svg class="w-6 h-6 text-accent-red fill-accent-red" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>`
+                    : `<svg class="w-6 h-6 text-gray-400 hover:text-accent-red transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"></path></svg>`;
+                
+                const cartButtonText = cart.some(item => item.productId === product.id)
+                    ? `Sepetten Kaldır`
+                    : `Sepete Ekle`;
+                const cartButtonClass = cart.some(item => item.productId === product.id)
+                    ? `bg-gray-500 hover:bg-gray-600`
+                    : `bg-accent-green hover:bg-emerald-600`;
+
+
+                const productCard = document.createElement('div');
+                productCard.className = 'product-card bg-base-white rounded-xl shadow-md flex flex-col overflow-hidden';
+                productCard.onclick = () => openProductDetailModal(product.id); 
+
+                productCard.innerHTML = `
+                    <div class="relative h-48 overflow-hidden bg-secondary-gray product-image-container">
+                        <img src="${product.imgUrl}" alt="${product.name}" 
+                             onerror="this.onerror=null;this.src='https://placehold.co/400x300/94A3B8/ffffff?text=Görsel+Bulunamadı';" 
+                             class="product-image w-full h-full object-cover">
+                        <span class="absolute top-2 right-2 bg-primary-blue text-white text-xs font-bold px-2 py-1 rounded-full">${product.category}</span>
+                    </div>
+                    
+                    <div class="p-4 flex flex-col flex-grow">
+                        <h3 class="text-xl font-bold text-gray-900 truncate mb-1">${product.name}</h3>
+                        <p class="text-gray-600 text-sm mb-3 line-clamp-2 flex-grow">${product.description}</p>
+                        
+                        <div class="mt-auto flex justify-between items-center pt-2 border-t border-gray-100">
+                            <p class="text-2xl font-extrabold text-primary-blue">${numberFormat(product.price)}</p>
+                            <button class="p-2 rounded-full transition-colors hover:bg-gray-100" 
+                                    data-product-id="${product.id}" data-action="favorite" title="Favorilere Ekle">
+                                ${favoriteIcon}
+                            </button>
+                        </div>
+                        <div class="flex mt-3">
+                            <button class="${cartButtonClass} text-white font-semibold py-2 px-4 rounded-lg transition text-sm flex-1" data-product-id="${product.id}" data-action="toggle-cart">
+                                ${cartButtonText}
+                            </button>
+                        </div>
+                    </div>
+                `;
+                productListEl.appendChild(productCard);
+            });
+            
+            // Ürünler çizildikten SONRA tüm butonlara event listener'ları yeniden ata
+            attachProductEventListeners();
+        }
+
+        // Ürün listesindeki event listener'ları atar
+        function attachProductEventListeners() {
+            // Favori Butonları
+            productListEl.querySelectorAll('[data-action="favorite"]').forEach(button => {
+                // Dinleyicileri temizle ve yeniden ekle
+                button.removeEventListener('click', handleFavoriteClick);
+                button.addEventListener('click', handleFavoriteClick);
+            });
+            // Sepet Butonları
+            productListEl.querySelectorAll('[data-action="toggle-cart"]').forEach(button => {
+                button.removeEventListener('click', handleCartClick);
+                button.addEventListener('click', handleCartClick);
+            });
+        }
+        
+        // ** Favori tıklama olayını yönetir (Tüm sorunları çözen kısım: e.stopPropagation() ) **
+        function handleFavoriteClick(e) {
+             e.stopPropagation(); // ÖNEMLİ: Bu, üstteki kart tıklamasının (detay modalı) çalışmasını engeller.
+             const productId = e.currentTarget.getAttribute('data-product-id');
+             if (productId) {
+                toggleFavorite(productId);
+             } else {
+                 console.error("Favori butonu: Ürün ID'si bulunamadı.");
+             }
+        }
+
+        function handleCartClick(e) {
+            e.stopPropagation(); 
+            const productId = e.currentTarget.getAttribute('data-product-id');
+            toggleCart(productId);
+            renderProducts(); 
+        }
+
+        // Favorileri çizer (Favorilerim listesi)
+        function renderFavorites() {
+            favoritesListEl.innerHTML = '';
+            
+            if (userFavorites.size === 0) {
+                noFavoritesEl.classList.remove('hidden');
+                return;
+            }
+            noFavoritesEl.classList.add('hidden');
+
+            userFavorites.forEach(id => {
+                const product = findProductById(id);
+                if (!product) return;
+
+                const favoriteItemEl = document.createElement('div');
+                favoriteItemEl.className = 'flex items-center justify-between p-3 bg-secondary-gray rounded-lg shadow-sm border border-accent-red/10';
+                
+                // Favorilerim listesindeki ürüne tıklandığında detay modalı açılır
+                favoriteItemEl.onclick = () => openProductDetailModal(product.id);
+                favoriteItemEl.style.cursor = 'pointer'; // Tıklanabilir olduğunu göster
+
+                favoriteItemEl.innerHTML = `
+                    <div class="flex items-center min-w-0">
+                        <img src="${product.imgUrl}" alt="${product.name}" 
+                             onerror="this.onerror=null;this.src='https://placehold.co/400x300/94A3B8/ffffff?text=Görsel+Bulunamadı';"
+                             class="w-10 h-10 object-cover rounded mr-3">
+                        <div class="truncate">
+                            <p class="text-sm font-semibold truncate text-gray-800">${product.name}</p>
+                            <p class="text-xs text-primary-blue font-bold">${numberFormat(product.price)}</p>
+                        </div>
+                    </div>
+                    <button class="text-gray-500 hover:text-accent-red transition p-1" data-product-id="${product.id}" data-action="unfavorite" title="Favorilerden Kaldır">
+                        <svg class="w-5 h-5 fill-current" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                    </button>
+                `;
+                favoritesListEl.appendChild(favoriteItemEl);
+            });
+            
+            attachFavoriteEventListeners();
+        }
+        
+        // Favori listesindeki event listener'ları atar
+        function attachFavoriteEventListeners() {
+            favoritesListEl.querySelectorAll('[data-action="unfavorite"]').forEach(button => {
+                button.removeEventListener('click', handleUnfavoriteClick);
+                button.addEventListener('click', handleUnfavoriteClick);
+            });
+        }
+        
+        // Favorilerim listesindeki kaldır butonunu yönetir
+        function handleUnfavoriteClick(e) {
+            e.stopPropagation(); // Güvenlik için
+            const productId = e.currentTarget.getAttribute('data-product-id');
+            toggleFavorite(productId); 
+        }
+
+
+        // Sepet İşlemleri (Local State)
+        function toggleCart(productId) {
+            const index = cart.findIndex(item => item.productId === productId);
+            if (index > -1) {
+                cart = cart.filter(item => item.productId !== productId);
+                showFlash(`"${findProductById(productId)?.name || 'Ürün'}" sepetten kaldırıldı.`, true);
+            } else {
+                cart.push({ productId: productId, quantity: 1 });
+                showFlash(`"${findProductById(productId)?.name || 'Ürün'}" sepete eklendi.`, true);
+            }
+            renderCart();
+        }
+
+        function updateQuantity(productId, delta) {
+            const item = cart.find(i => i.productId === productId);
+            if (item) {
+                item.quantity += delta;
+                if (item.quantity <= 0) {
+                    cart = cart.filter(i => i.productId !== productId);
+                }
+                renderCart();
+            }
+        }
+        
+        function clearCart() {
+            if (cart.length > 0) {
+                cart = [];
+                renderCart();
+                showFlash("Sepet başarıyla temizlendi.", true);
+            }
+        }
+
+        // Fiyat hesaplama ve UI güncelleme
+        function updateCartTotal() {
+            let subTotal = 0;
+            let totalQuantity = 0;
+
+            cart.forEach(item => {
+                const product = findProductById(item.productId);
+                if (product) {
+                    subTotal += product.price * item.quantity;
+                    totalQuantity += item.quantity;
+                }
+            });
+
+            let discount = subTotal * DISCOUNT_RATE;
+            const grandTotal = subTotal - discount;
+
+            cartCountHeaderEl.textContent = totalQuantity;
+            cartCountModalEl.textContent = totalQuantity;
+            subTotalEl.textContent = numberFormat(subTotal);
+            discountEl.textContent = numberFormat(discount);
+            grandTotalEl.textContent = numberFormat(grandTotal);
+        }
+
+        // Sepet içeriğini çizer
+        function renderCart() {
+            cartItemsEl.innerHTML = '';
+            updateCartTotal();
+            renderProducts(); // Sepet butonu durumunu güncellemek için katalogu yeniden çiz
+
+            if (cart.length === 0) {
+                noCartItemsEl.classList.remove('hidden');
+                payNowBtnEl.disabled = true;
+                payNowBtnEl.textContent = "Sepet Boş";
+                return;
+            }
+            noCartItemsEl.classList.add('hidden');
+            payNowBtnEl.disabled = false;
+            payNowBtnEl.textContent = "Siparişi Tamamla";
+
+            cart.forEach(item => {
+                const product = findProductById(item.productId);
+                if (!product) return;
+
+                const itemTotal = product.price * item.quantity;
+
+                const cartItemEl = document.createElement('div');
+                cartItemEl.className = 'flex items-center p-3 border-b border-gray-100 hover:bg-gray-50 transition rounded-lg';
+                cartItemEl.innerHTML = `
+                    <img src="${product.imgUrl}" alt="${product.name}" 
+                         onerror="this.onerror=null;this.src='https://placehold.co/400x300/94A3B8/ffffff?text=Görsel+Bulunamadı';"
+                         class="w-16 h-16 object-cover rounded-md mr-4">
+                    <div class="flex-1 min-w-0">
+                        <p class="text-base font-semibold text-gray-900 truncate">${product.name}</p>
+                        <p class="text-sm text-gray-500">${numberFormat(product.price)} x ${item.quantity}</p>
+                    </div>
+                    <div class="flex items-center space-x-3 ml-4">
+                        <div class="flex items-center border border-gray-300 rounded-lg">
+                            <button class="w-8 h-8 text-lg text-gray-700 hover:bg-gray-200 rounded-l-lg transition" 
+                                    onclick="updateQuantity('${product.id}', -1)">-</button>
+                            <span class="w-8 text-center text-sm font-medium">${item.quantity}</span>
+                            <button class="w-8 h-8 text-lg text-gray-700 hover:bg-gray-200 rounded-r-lg transition" 
+                                    onclick="updateQuantity('${product.id}', 1)">+</button>
+                        </div>
+                        <p class="text-lg font-bold text-primary-blue w-24 text-right">${numberFormat(itemTotal)}</p>
+                        <button class="text-gray-400 hover:text-accent-red p-1 rounded-full" 
+                                onclick="updateQuantity('${product.id}', -${item.quantity})">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                        </button>
+                    </div>
+                `;
+                cartItemsEl.appendChild(cartItemEl);
+            });
+        }
+        
+        // Ödeme İşlemi Simülasyonu
+        paymentForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            if (cart.length === 0) {
+                showFlash("Ödeme yapmadan önce sepetinize ürün eklemelisiniz.", false);
+                return;
+            }
+
+            const cardNumber = document.getElementById('cardNumber').value.replace(/\s/g, '');
+            if (cardNumber.length < 16) {
+                showFlash("Kart numarası eksik veya hatalı.", false);
+                return;
+            }
+
+            showFlash("Siparişiniz başarıyla alındı! Teşekkür ederiz.", true);
+            
+            setTimeout(() => {
+                clearCart();
+                hideModal(cartModal);
+            }, 1500);
+        });
+
+        // Firebase İnzilasyonu ve Kimlik Doğrulama
+        function initFirebase() {
+            loadingIndicatorEl.classList.remove('hidden');
+            try {
+                app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                
+                onAuthStateChanged(auth, async (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        authStatusEl.textContent = userId;
+                        isAuthReady = true;
+                        loadingIndicatorEl.classList.add('hidden');
+                        
+                        setupFirebaseListeners();
+                        initCategoryFilter(); 
+                        renderProducts(); // Ürünleri ilk kez çiz
+                        renderDiscountedProducts(); // İndirimli ürünleri ilk kez çiz
+                    } else {
+                        try {
+                            const result = await (typeof __initial_auth_token !== 'undefined' 
+                                ? signInWithCustomToken(auth, __initial_auth_token) 
+                                : signInAnonymously(auth));
+                        } catch(error) {
+                            console.error("Firebase Auth hatası:", error);
+                            authStatusEl.textContent = "HATA (Giriş Yapılamadı)";
+                            loadingIndicatorEl.classList.add('hidden');
+                            isAuthReady = true; 
+                            setupFirebaseListeners(); 
+                            initCategoryFilter(); 
+                            renderProducts(); // Ürünleri ilk kez çiz
+                            renderDiscountedProducts(); // İndirimli ürünleri ilk kez çiz
+                        }
+                    }
+                });
+            } catch (e) {
+                console.error("Firebase başlatılamadı:", e);
+                authStatusEl.textContent = "HATA (Config)";
+                loadingIndicatorEl.classList.add('hidden');
+                isAuthReady = true;
+                initCategoryFilter(); 
+                renderProducts(); 
+                renderDiscountedProducts(); // İndirimli ürünleri ilk kez çiz
+            }
+        }
+
+        // ** Firebase Anlık Dinleyiciler (Favorilerim listesini otomatik günceller) **
+        function setupFirebaseListeners() {
+            if (!db || !userId) return;
+
+            // Favorileri dinle
+            const favoritesCollectionRef = collection(db, 'artifacts', appId, 'users', userId, 'favorites');
+            
+            // onSnapshot: Firestore'daki değişiklikleri anında yakalar
+            onSnapshot(favoritesCollectionRef, (snapshot) => {
+                console.log(`[FAVORİ DİNLEYİCİSİ] ${snapshot.size} adet favori dokümanı güncellendi.`);
+                userFavorites.clear();
+                snapshot.forEach((doc) => {
+                    const data = doc.data();
+                    if (data && data.productId) {
+                        userFavorites.add(data.productId);
+                    }
+                });
+                renderFavorites(); // Favorilerim listesini yenile
+                renderProducts(); // Katalogdaki kalp ikonlarını yenile
+            }, (error) => {
+                console.error("[FAVORİ DİNLEYİCİSİ] Dinleme sırasında hata oluştu:", error);
+                renderFavorites();
+                renderProducts(); 
+            });
+        }
+
+        // Uygulamayı Başlat
+        initFirebase();
+
+        // Globalde kullanılabilmesi için fonksiyonları window'a ata
+        window.updateQuantity = updateQuantity;
+        window.openProductDetailModal = openProductDetailModal; 
+        window.toggleCart = toggleCart;
+    </script>
+</body>
+</html>
